@@ -1,0 +1,54 @@
+{
+  "kind": "collectionType",
+  "collectionName": "contests",
+  "info": {
+    "singularName": "contest",
+    "pluralName": "contests",
+    "displayName": "Contest",
+    "description": "Manage contests, questions, options, and prizes"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true
+    },
+    "description": {
+      "type": "richtext"
+    },
+    "contestType": {
+      "type": "enumeration",
+      "enum": ["NORMAL", "VIP"]
+    },
+    "startDate": {
+      "type": "datetime"
+    },
+    "endDate": {
+      "type": "datetime"
+    },
+    "instructions": {
+      "type": "richtext"
+    },
+    "contestStatus": {
+      "type": "enumeration",
+      "enum": ["DRAFT", "ACTIVE", "ENDED"],
+      "required": true,
+      "default": "DRAFT"
+    },
+    "questions": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::question.question",
+      "mappedBy": "contest"
+    },
+    "prizes": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::prize.prize",
+      "mappedBy": "contest"
+    }
+  }
+}
