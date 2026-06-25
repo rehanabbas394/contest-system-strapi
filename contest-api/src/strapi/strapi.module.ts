@@ -3,7 +3,12 @@ import { HttpModule } from '@nestjs/axios';
 import { StrapiService } from './strapi.service';
 
 @Module({
-  imports: [HttpModule],
+  imports: [
+    HttpModule.register({
+      timeout: 5000,
+      maxRedirects: 0,
+    }),
+  ],
   providers: [StrapiService],
   exports: [StrapiService],
 })

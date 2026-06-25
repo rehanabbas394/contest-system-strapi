@@ -37,7 +37,7 @@ export class ContestService {
     if (!contest) {
       throw new NotFoundException('Contest not found');
     }
-    if (contestStatus !== 'PUBLISHED') {
+    if (contestStatus !== 'ACTIVE') {
       throw new ForbiddenException('Contest is not active');
     }
     const now = new Date();
@@ -51,9 +51,12 @@ export class ContestService {
   }
 
   async submitContest(contestId: number, user: { id: number }, answers: { questionId: number; selectedOptionIds: number[] }[]) {
-    const contestPayload = await this.getContestWithQuestions(contestId);
+    const [contestPayload, questionsPayload] = await Promise.all([
+      this.getContestWithQuestions(contestId),
+      this.strapi.getQuestionsForContest(contestId),
+    ]);
     const contest = contestPayload?.data ?? contestPayload;
-    const questions = contest?.attributes?.questions?.data ?? contest?.data?.attributes?.questions?.data ?? [];
+    const questions = questionsPayload?.data ?? [];
 
     const participant = await this.participants.findByContestAndUser(contestId, user.id);
     if (!participant) {
@@ -67,18 +70,22 @@ export class ContestService {
       const question = questions.find((q: any) => Number(q.id) === Number(answer.questionId));
       if (!question) continue;
 
-      const options = question.attributes?.options?.data ?? [];
-      const correctIds = options.filter((option: any) => option.attributes?.isCorrect).map((option: any) => Number(option.id)).sort((a: number, b: number) => a - b);
+      const optionsPayload = await this.strapi.getCorrectOptionsForQuestion(answer.questionId);
+      const options = optionsPayload?.data ?? [];
+      const correctIds = options
+        .filter((option: any) => option.attributes?.isCorrect ?? option.isCorrect)
+        .map((option: any) => Number(option.id))
+        .sort((a: number, b: number) => a - b);
       const selectedIds = [...answer.selectedOptionIds].map(Number).sort((a, b) => a - b);
-      const questionType = question.attributes?.questionType;
-      const points = Number(question.attributes?.points ?? 1);
+      const questionType = question.attributes?.questionType ?? question.questionType;
+      const points = Number(question.attributes?.points ?? question.points ?? 1);
       const isCorrect =
-        questionType === 'MULTI_SELECT'
-          ? correctIds.length === selectedIds.length && correctIds.every((id: number, index: number) => id === selectedIds[index])
-          : correctIds.length === selectedIds.length && correctIds.every((id: number, index: number) => id === selectedIds[index]);
+        correctIds.length > 0 &&
+        correctIds.length === selectedIds.length &&
+        correctIds.every((id: number, index: number) => id === selectedIds[index]);
 
       if (isCorrect) score += points;
-
+      console.log(`Question ID: ${answer.questionId}, Correct IDs: ${correctIds}, Selected IDs: ${selectedIds}, Is Correct: ${isCorrect}, Points: ${points}`);
       for (const optionId of answer.selectedOptionIds) {
         answerRows.push(this.participants.createAnswer({
           participantId: participant.id,
