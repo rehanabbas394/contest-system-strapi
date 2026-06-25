@@ -47,11 +47,27 @@ async function setPublicPermissions(newPermissions) {
   const allPermissionsToCreate = [];
   Object.keys(newPermissions).map((controller) => {
     const actions = newPermissions[controller];
-    const permissionsToCreate = actions.map((action) => {
+    const permissionsToCreate = actions.map(async (action) => {
+      const actionKey = `api::${controller}.${controller}.${action}`;
+      const existing = await strapi.query('plugin::users-permissions.permission').findOne({
+        where: {
+          action: actionKey,
+          role: publicRole.id,
+        },
+      });
+
+      if (existing) {
+        return strapi.query('plugin::users-permissions.permission').update({
+          where: { id: existing.id },
+          data: { enabled: true },
+        });
+      }
+
       return strapi.query('plugin::users-permissions.permission').create({
         data: {
-          action: `api::${controller}.${controller}.${action}`,
+          action: actionKey,
           role: publicRole.id,
+          enabled: true,
         },
       });
     });

@@ -17,10 +17,12 @@ export default {
    * run jobs, or perform some special logic.
    */
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
-    const contestModel = strapi.contentType('api::contest.contest');
-    if (!contestModel) {
-      return;
-    }
+    await ensurePublicPermissions(strapi, {
+      contest: ['find', 'findOne'],
+      question: ['find', 'findOne'],
+      option: ['find', 'findOne'],
+      prize: ['find', 'findOne'],
+    });
 
     const knex = strapi.db.connection;
 
@@ -37,23 +39,48 @@ export default {
         table.renameColumn('status', 'contest_status');
       });
     }
-
-    await knex.raw(`DROP TYPE IF EXISTS "public"."contests_status_enum"`);
-    await knex.raw(`
-      CREATE TYPE "public"."contests_status_enum" AS ENUM ('DRAFT', 'ACTIVE', 'ENDED')
-    `);
-    await knex.raw(`
-      ALTER TABLE "contests"
-      ALTER COLUMN "contest_status" TYPE "public"."contests_status_enum"
-      USING CASE
-        WHEN "contest_status"::text = 'PUBLISHED' THEN 'ACTIVE'
-        WHEN "contest_status"::text = 'COMPLETED' THEN 'ENDED'
-        ELSE "contest_status"::text
-      END::"public"."contests_status_enum"
-    `).catch(() => undefined);
-    await knex.raw(`
-      ALTER TABLE "contests"
-      ALTER COLUMN "contest_status" SET DEFAULT 'DRAFT'
-    `).catch(() => undefined);
   },
 };
+
+async function ensurePublicPermissions(
+  strapi: Core.Strapi,
+  permissions: Record<string, string[]>,
+) {
+  const publicRole = await strapi.query('plugin::users-permissions.role').findOne({
+    where: { type: 'public' },
+  });
+
+  if (!publicRole) {
+    return;
+  }
+
+  for (const [controller, actions] of Object.entries(permissions)) {
+    for (const action of actions) {
+      const actionKey = `api::${controller}.${controller}.${action}`;
+      const existing = await strapi
+        .query('plugin::users-permissions.permission')
+        .findOne({
+          where: {
+            action: actionKey,
+            role: publicRole.id,
+          },
+        });
+
+      if (existing) {
+        await strapi.query('plugin::users-permissions.permission').update({
+          where: { id: existing.id },
+          data: { enabled: true },
+        });
+        continue;
+      }
+
+      await strapi.query('plugin::users-permissions.permission').create({
+        data: {
+          action: actionKey,
+          role: publicRole.id,
+          enabled: true,
+        },
+      });
+    }
+  }
+}
